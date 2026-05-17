@@ -1,0 +1,30 @@
+## .NET
+bin/
+obj/
+out/
+*.user
+*.suo
+*.userprefs
+.vs/
+.vscode/
+.idea/
+*.swp
+
+## Build artifacts
+*.dll
+*.pdb
+*.exe
+TestResults/
+coverage*.xml
+*.trx
+
+## OS
+Thumbs.db
+.DS_Store
+
+## Secrets
+.env
+.env.*
+appsettings.Development.json
+appsettings.Local.json
+*.secret

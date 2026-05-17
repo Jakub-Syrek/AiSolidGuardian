@@ -1,0 +1,83 @@
+name: tests
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+    branches: [master]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Build & Test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      - name: Restore
+        run: dotnet restore AiSolidGuardian.sln
+
+      - name: Build
+        run: dotnet build AiSolidGuardian.sln -c Release --no-restore
+
+      - name: Test
+        run: dotnet test AiSolidGuardian.sln -c Release --no-build --logger "trx;LogFileName=test_results.trx" --collect:"XPlat Code Coverage"
+
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-results
+          path: '**/TestResults/**/*'
+          if-no-files-found: ignore
+
+  code-quality:
+    name: Code Quality & Authorship
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Reject Co-Authored-By lines
+        run: |
+          set -e
+          BASE_REF="${{ github.event.pull_request.base.sha || github.event.before }}"
+          HEAD_REF="${{ github.event.pull_request.head.sha || github.sha }}"
+          if [ -z "$BASE_REF" ] || [ "$BASE_REF" = "0000000000000000000000000000000000000000" ]; then
+            RANGE="$HEAD_REF"
+          else
+            RANGE="$BASE_REF..$HEAD_REF"
+          fi
+          OFFENDERS=$(git log "$RANGE" --pretty=%B | grep -i "^co-authored-by:" || true)
+          if [ -n "$OFFENDERS" ]; then
+            echo "::error::Commit messages contain Co-Authored-By lines (not permitted):"
+            echo "$OFFENDERS"
+            exit 1
+          fi
+
+      - name: Reject AI attribution markers
+        run: |
+          set -e
+          BASE_REF="${{ github.event.pull_request.base.sha || github.event.before }}"
+          HEAD_REF="${{ github.event.pull_request.head.sha || github.sha }}"
+          if [ -z "$BASE_REF" ] || [ "$BASE_REF" = "0000000000000000000000000000000000000000" ]; then
+            RANGE="$HEAD_REF"
+          else
+            RANGE="$BASE_REF..$HEAD_REF"
+          fi
+          OFFENDERS=$(git log "$RANGE" --pretty=%B | grep -iE "(generated with[[:space:]]+claude|claude code|noreply@anthropic\.com)" || true)
+          if [ -n "$OFFENDERS" ]; then
+            echo "::error::Commit messages reference AI tooling (not permitted):"
+            echo "$OFFENDERS"
+            exit 1
+          fi

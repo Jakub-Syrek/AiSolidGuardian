@@ -1,0 +1,92 @@
+name: version
+
+on:
+  push:
+    branches: [master]
+
+permissions:
+  contents: write
+
+jobs:
+  bump:
+    name: Auto-version & Release
+    runs-on: ubuntu-latest
+    if: "!startsWith(github.event.head_commit.message, 'chore(release):')"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Configure git
+        run: |
+          git config user.name "Jakub Syrek"
+          git config user.email "jakubvonsyrek@gmail.com"
+
+      - name: Determine version bump
+        id: bump
+        run: |
+          set -e
+          LAST_TAG=$(git describe --tags --abbrev=0 2>/dev/null || echo "")
+          if [ -z "$LAST_TAG" ]; then
+            RANGE="HEAD"
+          else
+            RANGE="$LAST_TAG..HEAD"
+          fi
+
+          COMMITS=$(git log "$RANGE" --pretty=%B)
+          BUMP="patch"
+          if echo "$COMMITS" | grep -qiE "^BREAKING CHANGE|!:"; then
+            BUMP="major"
+          elif echo "$COMMITS" | grep -qE "^feat(\\([^)]+\\))?:"; then
+            BUMP="minor"
+          fi
+          echo "bump=$BUMP" >> "$GITHUB_OUTPUT"
+
+      - name: Read current version
+        id: current
+        run: |
+          VERSION=$(grep -oP '(?<=<Version>)[^<]+' src/AiSolidGuardian/AiSolidGuardian.csproj | head -1)
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
+      - name: Compute next version
+        id: next
+        env:
+          BUMP: ${{ steps.bump.outputs.bump }}
+          CURRENT: ${{ steps.current.outputs.version }}
+        run: |
+          IFS='.' read -r MAJOR MINOR PATCH <<< "$CURRENT"
+          case "$BUMP" in
+            major) MAJOR=$((MAJOR + 1)); MINOR=0; PATCH=0 ;;
+            minor) MINOR=$((MINOR + 1)); PATCH=0 ;;
+            patch) PATCH=$((PATCH + 1)) ;;
+          esac
+          NEXT="${MAJOR}.${MINOR}.${PATCH}"
+          echo "version=$NEXT" >> "$GITHUB_OUTPUT"
+
+      - name: Update .csproj
+        env:
+          CURRENT: ${{ steps.current.outputs.version }}
+          NEXT: ${{ steps.next.outputs.version }}
+        run: |
+          if [ "$CURRENT" = "$NEXT" ]; then
+            echo "Version unchanged, skipping."
+            exit 0
+          fi
+          sed -i "s|<Version>${CURRENT}</Version>|<Version>${NEXT}</Version>|" src/AiSolidGuardian/AiSolidGuardian.csproj
+
+      - name: Commit, tag and release
+        env:
+          CURRENT: ${{ steps.current.outputs.version }}
+          NEXT: ${{ steps.next.outputs.version }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if [ "$CURRENT" = "$NEXT" ]; then
+            echo "Version unchanged, skipping release."
+            exit 0
+          fi
+          git add src/AiSolidGuardian/AiSolidGuardian.csproj
+          git commit -m "chore(release): v${NEXT}"
+          git tag "v${NEXT}"
+          git push origin HEAD --tags
+          gh release create "v${NEXT}" --generate-notes --title "v${NEXT}"
