@@ -10,7 +10,7 @@
     <NoWarn>$(NoWarn);CS1591</NoWarn>
     <RootNamespace>AiSolidGuardian</RootNamespace>
     <AssemblyName>aisg</AssemblyName>
-    <Version>0.1.0</Version>
+    <Version>0.2.0</Version>
     <Authors>Jakub Syrek</Authors>
     <Description>Professional commit-level SOLID and design pattern reviewer powered by the Claude API.</Description>
     <PackageProjectUrl>https://github.com/Jakub-Syrek/AiSolidGuardian</PackageProjectUrl>
